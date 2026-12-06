@@ -641,6 +641,17 @@ html.pg-projects .app{background:#e8e8e8}
 .sv-donut{width:100%; max-width:110px; height:auto; display:block}
 .sv-dname{font-size:15px; font-weight:700; color:var(--ink); margin-top:14px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100%}
 .sv-damt{font-size:15px; font-weight:700; color:var(--ink); margin-top:3px}
+.sv-dcol.tap{cursor:pointer; -webkit-tap-highlight-color:transparent}
+.sv-dcol.tap .sv-dname::after{content:"›"; margin-left:4px; color:var(--muted); font-weight:800}
+.sv-dcol.tap:active{transform:scale(.96)}
+/* Type drill-down sheet: every expense in one main category, high→low */
+.td-sum{display:flex; align-items:baseline; justify-content:space-between; padding:2px 2px 14px; border-bottom:0.5px solid var(--line)}
+.td-sum>span:first-child{font-size:14px; font-weight:600; color:var(--muted)}
+.td-total{font-size:26px; font-weight:800; letter-spacing:-.5px}
+.td-list{margin-top:2px}
+.td-mid{flex:1; min-width:0; display:flex; flex-direction:column; gap:2px}
+.td-nm{font-size:16px; font-weight:600; color:var(--ink); white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.td-sub{font-size:13px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
 /* lists (detail/category/rank/project/name) */
 .sv-list{display:flex; flex-direction:column}
 .sv-item{display:flex; align-items:center; gap:10px; padding:14px 2px; border-bottom:0.5px solid var(--line); cursor:pointer}

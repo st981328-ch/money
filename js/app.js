@@ -514,7 +514,7 @@ function statOverview(recs){
   const top3=statCats(recs).slice(0,3);
   const trendHTML=_trendSection(_monthTrend(ui.month,6));
   const donuts=top3.length
-    ?top3.map((x,i)=>`<div class="sv-dcol">${ringDonut(exp>0?x.v/exp*100:0,DONUT_PALETTE[i])}
+    ?top3.map((x,i)=>`<div class="sv-dcol tap" onclick="openTypeDrill('${x.c.id}')">${ringDonut(exp>0?x.v/exp*100:0,DONUT_PALETTE[i])}
         <div class="sv-dname">${esc(catLabel(x.c))}</div><div class="sv-damt">${fmt(x.v)}</div></div>`).join("")
     :`<div class="sv-empty">本月尚無支出</div>`;
   return `<div class="sv-sums">
@@ -526,6 +526,32 @@ function statOverview(recs){
     ${trendHTML}
     <div class="sv-h">Type</div>
     <div class="sv-donuts">${donuts}</div>`;
+}
+/* tap a Type donut → list every expense in that main category this month, high→low */
+function openTypeDrill(mainId){
+  const main=catOf(mainId);if(!main)return;
+  const recs=recsInMonth(ui.month)
+    .filter(r=>r.type==="expense"&&((mainOf(catOf(r.categoryId))||{}).id===mainId))
+    .sort((a,b)=>baseAmt(b)-baseAmt(a));
+  const total=recs.reduce((s,r)=>s+baseAmt(r),0);
+  const col=catColor(main);
+  let body;
+  if(!recs.length){body=`<div class="sv-empty">本月沒有${esc(catLabel(main))}支出</div>`;}
+  else{
+    const rows=recs.map((r,i)=>{
+      const c=catOf(r.categoryId);
+      const nm=r.note||(c?catLabel(c):catLabel(main));
+      const sub=(c&&c.parent)?catLabel(c):"";
+      const meta=(sub?sub+" · ":"")+r.date.slice(5).replace("-","/");
+      return `<div class="sv-item td-row" onclick="closeTopSheet();openAdd('${r.id}')">
+        <span class="sv-rank">${i+1}</span>
+        <span class="td-mid"><span class="td-nm">${esc(nm)}</span><span class="td-sub">${esc(meta)}</span></span>
+        <span class="sv-iamt">${fmt(baseAmt(r))}</span></div>`;
+    }).join("");
+    body=`<div class="td-sum"><span>${recs.length} 筆</span><span class="td-total" style="color:${col}">${fmt(total)}</span></div>
+      <div class="sv-list td-list">${rows}</div>`;
+  }
+  openSheet(catLabel(main),body);
 }
 function statDetail(recs){
   if(!recs.length)return `<div class="sv-empty">本月尚無記錄</div>`;
