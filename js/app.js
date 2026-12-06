@@ -514,7 +514,7 @@ function statOverview(recs){
   const top3=statCats(recs).slice(0,3);
   const trendHTML=_trendSection(_monthTrend(ui.month,6));
   const donuts=top3.length
-    ?top3.map((x,i)=>`<div class="sv-dcol tap" onclick="openTypeDrill('${x.c.id}')">${ringDonut(exp>0?x.v/exp*100:0,DONUT_PALETTE[i])}
+    ?top3.map((x,i)=>`<div class="sv-dcol tap" onclick="openTypeDrill('${x.c.id}')">${ringDonut(exp>0?x.v/exp*100:0,catColor(x.c))}
         <div class="sv-dname">${esc(catLabel(x.c))}</div><div class="sv-damt">${fmt(x.v)}</div></div>`).join("")
     :`<div class="sv-empty">本月尚無支出</div>`;
   return `<div class="sv-sums">
@@ -576,10 +576,10 @@ function statCategory(recs){
   const cats=statCats(recs);if(!cats.length)return `<div class="sv-empty">本月尚無支出</div>`;
   const exp=cats.reduce((s,x)=>s+x.v,0);
   _pieSel=-1;_pieTotal=exp;
-  _pieMeta=cats.map((x,i)=>({name:catLabel(x.c),v:x.v,pct:exp>0?x.v/exp*100:0,color:DONUT_PALETTE[i%DONUT_PALETTE.length]}));
+  _pieMeta=cats.map((x,i)=>({name:catLabel(x.c),v:x.v,pct:exp>0?x.v/exp*100:0,color:catColor(x.c)}));
   const slices=_pieMeta.map(m=>({value:m.v,color:m.color}));
   const list=cats.map((x,i)=>`<div class="sv-item sv-catrow" data-i="${i}" onclick="selectPieSlice(${i})">
-      <span class="sv-dot" style="background:${DONUT_PALETTE[i%DONUT_PALETTE.length]}"></span>
+      <span class="sv-dot" style="background:${catColor(x.c)}"></span>
       <span class="sv-iname">${esc(catLabel(x.c))}</span>
       <span class="sv-ipct">${(exp>0?x.v/exp*100:0).toFixed(1)}%</span>
       <span class="sv-iamt">${fmt(x.v)}</span></div>`).join("");
