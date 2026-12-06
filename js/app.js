@@ -1150,6 +1150,7 @@ function openAdd(editId){
     projectId:r?(r.projectId||""):"",
     payMode:"once", instN:3, instRate:0,
     catDrill:null, catPicking:!r,
+    multi:false, splitCats:[], splitMode:"even", splitAmts:{},
     recurEvery:"month", recurN:12,
     tab:r?(r.type==="income"?"income":"expense"):"suggest",
   };
@@ -1174,6 +1175,7 @@ function addBody(editing){
       <button data-t="suggest" class="ico">${IC("heart-o")}</button>
       <button data-t="expense">EXP</button>
       <button data-t="income">INC</button>
+      ${editing?"":`<button type="button" class="av-multi" id="multiToggle" onclick="toggleMulti()">拆帳</button>`}
     </div>
     <div class="av-div"></div>
     <div id="catarea" class="av-catwrap"></div>
@@ -1187,6 +1189,7 @@ function addBody(editing){
       <button type="button" class="av-amt" id="amtbtn" onclick="toggleKeypad(true)"><span id="amtnum">0</span></button>
     </div>
     <div id="curarea"></div>
+    <div id="splitarea" class="sp-area"></div>
     <div class="av-row">
       <button type="button" class="av-pill" id="datepill" onclick="openDatePicker()"></button>
       <button type="button" class="av-pill" id="timepill" onclick="openTimePicker()"></button>
@@ -1231,6 +1234,7 @@ function bindAdd(el){
     const k=b.dataset.k;
     if(k==="done"){haptic("tap");toggleKeypad(false);return;}
     haptic("soft");keyPress(k);updateAmtDisplay(el);
+    if(addState.multi&&addState.splitMode==="even")renderSplitPanel(el);   // even split tracks the total live
   };
   const fn=el.querySelector("#f_note");if(fn)fn.oninput=e=>addState.note=e.target.value;
 }
@@ -1352,15 +1356,16 @@ function payModeLabel(){
   if(addState.payMode==="recurring")return everyLabel(addState.recurEvery)+" ×"+addState.recurN;
   return "ONE-TIME";
 }
-function catTile(c){
+function catTile(c,sel){
   const col=catColor(c)||"#cfcfcf";
-  return `<button type="button" class="av-cat" data-cid="${c.id}" title="${esc(c.name)}"><span class="av-tile" style="background:${col}">${IC(catIcon(c))}</span><span class="av-lbl">${esc(catLabel(c))}</span></button>`;
+  return `<button type="button" class="av-cat${sel?" sel":""}" data-cid="${c.id}" title="${esc(c.name)}"><span class="av-tile" style="background:${col}">${IC(catIcon(c))}</span><span class="av-lbl">${esc(catLabel(c))}</span></button>`;
 }
 function reopenCat(){addState.catPicking=true;addState.catDrill=null;const el=sheetStack[sheetStack.length-1];if(el)renderAddCats(el);}
 function renderAddCats(el){
   const area=el.querySelector("#catarea");
+  const multi=addState.multi;
   const sel=addState.categoryId?catOf(addState.categoryId):null;
-  if(!addState.catPicking&&sel){   // collapsed: show the single selected category, one row
+  if(!multi&&!addState.catPicking&&sel){   // collapsed: show the single selected category, one row
     const m=mainOf(sel),col=catColor(sel)||"#cfcfcf";
     area.style.maxHeight="";
     area.innerHTML=`<button type="button" class="av-selbox" onclick="reopenCat()"><span class="av-tile" style="background:${col}">${IC(catIcon(sel))}</span><span class="av-selname">${esc(catLabel(m))}${m&&m!==sel?' › '+esc(catLabel(sel)):''}</span><span class="pilchev">${IC("chevron-down")}</span></button>`;
@@ -1372,25 +1377,99 @@ function renderAddCats(el){
   else{items=mainCats(addState.type);}
   let h=`<div class="av-grid ${back?"drilled":""}" id="avgrid">`;
   if(back){const bc=catColor(back)||"#cfcfcf";h+=`<button type="button" class="av-cat av-back" data-back="1"><span class="av-tile" style="background:${bc}">${IC("arrow-left")}</span><span class="av-lbl">${esc(catLabel(back))}</span></button>`;}
-  h+=items.map(catTile).join("")+`</div>`;
+  h+=items.map(c=>catTile(c,multi&&addState.splitCats.indexOf(c.id)>=0)).join("")+`</div>`;  // explicit arrow: never pass map's index as the `sel` flag
   area.innerHTML=h;
   requestAnimationFrame(()=>{const f=area.querySelector(".av-cat");if(f)area.style.maxHeight=(f.offsetHeight*2+6)+"px";});
   area.querySelector("#avgrid").onclick=e=>{
     if(e.target.closest("[data-back]")){haptic("soft");addState.catDrill=null;renderAddCats(el);return;}
     const b=e.target.closest("[data-cid]");if(!b)return;const cat=catOf(b.dataset.cid);if(!cat)return;
-    if(!cat.parent){ // main: drill into subs, or select directly if it has none
-      const subs=subCats(cat.id);
-      if(subs.length){haptic("soft");addState.catDrill=cat.id;addState.type=cat.type;renderAddCats(el);return;}
-      addState.categoryId=cat.id;addState.type=cat.type;
-    }else{addState.categoryId=cat.id;addState.type=mainOf(cat).type;}
+    const subs=!cat.parent?subCats(cat.id):[];
+    if(!cat.parent&&subs.length){haptic("soft");addState.catDrill=cat.id;addState.type=cat.type;renderAddCats(el);return;}  // drill into a main's subs (both modes)
+    if(multi){ // leaf tap toggles membership in the split; never collapses
+      toggleSplitCat(cat.id);return;
+    }
+    addState.categoryId=cat.id;addState.type=cat.parent?mainOf(cat).type:cat.type;
     haptic("tap");addState.catPicking=false;renderAddCats(el);   // collapse to the selected one
   };
 }
+/* ---------- 拆帳 / split: one payment across several categories ---------- */
+function _curSheet(){return sheetStack[sheetStack.length-1];}
+function toggleMulti(){
+  addState.multi=!addState.multi;haptic("tap");
+  if(addState.multi){
+    addState.catPicking=true;addState.catDrill=null;
+    if(addState.categoryId&&addState.splitCats.indexOf(addState.categoryId)<0)addState.splitCats.push(addState.categoryId);
+  }else{
+    if(addState.splitCats.length){addState.categoryId=addState.splitCats[0];addState.catPicking=false;}
+    addState.splitCats=[];addState.splitAmts={};
+  }
+  const el=_curSheet();if(el){const mt=el.querySelector("#multiToggle");if(mt)mt.classList.toggle("on",addState.multi);renderAddCats(el);renderSplitPanel(el);}
+}
+function toggleSplitCat(cid){
+  const i=addState.splitCats.indexOf(cid);
+  if(i>=0){addState.splitCats.splice(i,1);delete addState.splitAmts[cid];}
+  else addState.splitCats.push(cid);
+  haptic("tap");
+  const el=_curSheet();if(el){renderAddCats(el);renderSplitPanel(el);}
+}
+function setSplitMode(m){
+  addState.splitMode=m;haptic("tap");
+  if(m==="custom"){ // seed each line with the even split so amounts start populated and sum to the total
+    const even=evenSplitArr(Math.round(evalExpr(addState.expr)*100)/100,addState.splitCats.length);
+    addState.splitCats.forEach((id,i)=>{if(addState.splitAmts[id]==null)addState.splitAmts[id]=even[i];});
+  }
+  renderSplitPanel(_curSheet());
+}
+function onSplitAmtInput(cid,val){addState.splitAmts[cid]=val===""?0:(parseFloat(val)||0);updateSplitFoot(_curSheet());}
+function evenSplitArr(total,n){ // integer units, remainder to the last line (user's choice)
+  if(n<=0)return [];
+  total=Math.round((total||0)*100)/100;
+  const per=Math.floor(total/n),arr=[];
+  for(let i=0;i<n-1;i++)arr.push(per);
+  arr.push(Math.round((total-per*(n-1))*100)/100);
+  return arr;
+}
+function spNum(v){v=Math.round((v||0)*100)/100;return Number.isInteger(v)?String(v):String(v);}
+function _splitVals(){ // displayed amount per line: typed value, else the even default
+  const total=Math.round(evalExpr(addState.expr)*100)/100,even=evenSplitArr(total,addState.splitCats.length);
+  return addState.splitCats.map((id,i)=>addState.splitMode==="even"?even[i]:(addState.splitAmts[id]!=null?addState.splitAmts[id]:even[i]));
+}
+function updateSplitFoot(el){
+  const area=el&&el.querySelector("#splitarea"),foot=area&&area.querySelector(".sp-foot");if(!foot)return;
+  const total=Math.round(evalExpr(addState.expr)*100)/100,sym=(curInfo(addState.cur)||{}).symbol||"$";
+  const remain=Math.round((total-_splitVals().reduce((s,v)=>s+(v||0),0))*100)/100;
+  foot.className="sp-foot "+(Math.abs(remain)<0.005?"ok":"bad");
+  foot.textContent="剩餘 "+sym+spNum(remain);
+}
+function renderSplitPanel(el){
+  const area=el&&el.querySelector("#splitarea");if(!area)return;
+  if(!addState.multi){area.innerHTML="";return;}
+  const cats=addState.splitCats,sym=(curInfo(addState.cur)||{}).symbol||"$";
+  const total=Math.round(evalExpr(addState.expr)*100)/100;
+  if(cats.length<2){area.innerHTML=`<div class="sp-hint">勾選 2 個以上的分類來拆帳</div>`;return;}
+  const seg=[["even","平均"],["custom","自訂"]].map(([k,t])=>`<button type="button" class="sp-seg ${addState.splitMode===k?"on":""}" onclick="setSplitMode('${k}')">${t}</button>`).join("");
+  const vals=_splitVals();
+  const lines=cats.map((cid,i)=>{
+    const c=catOf(cid),col=catColor(c)||"#cfcfcf",nm=c?catLabel(c):"";
+    const amtHtml=addState.splitMode==="even"
+      ? `<span class="sp-amt">${sym}${spNum(vals[i])}</span>`
+      : `<input class="sp-input" inputmode="decimal" value="${spNum(vals[i])}" data-cid="${cid}">`;
+    return `<div class="sp-line"><span class="av-tile sp-tile" style="background:${col}">${IC(catIcon(c))}</span><span class="sp-nm">${esc(nm)}</span>${amtHtml}<button type="button" class="sp-x" onclick="toggleSplitCat('${cid}')" aria-label="移除">${IC("x")}</button></div>`;
+  }).join("");
+  const remain=Math.round((total-vals.reduce((s,v)=>s+(v||0),0))*100)/100;
+  const foot=addState.splitMode==="custom"
+    ? `<div class="sp-foot ${Math.abs(remain)<0.005?"ok":"bad"}">剩餘 ${sym}${spNum(remain)}</div>`
+    : `<div class="sp-foot ok">共 ${sym}${spNum(total)} · ${cats.length} 類</div>`;
+  area.innerHTML=`<div class="sp-head"><span class="sp-title">拆帳明細</span><div class="sp-segs">${seg}</div></div><div class="sp-lines">${lines}</div>${foot}`;
+  area.querySelectorAll(".sp-input").forEach(inp=>{inp.onfocus=()=>toggleKeypad(false);inp.oninput=e=>onSplitAmtInput(e.target.dataset.cid,e.target.value);});
+}
 function renderAddDynamic(el){
-  el.querySelectorAll("#addtabs button").forEach(b=>b.classList.toggle("on",b.dataset.t===addState.tab));
+  el.querySelectorAll("#addtabs button[data-t]").forEach(b=>b.classList.toggle("on",b.dataset.t===addState.tab));
+  const mt=el.querySelector("#multiToggle");if(mt)mt.classList.toggle("on",addState.multi);
   renderCurArea(el);
   updateAmtDisplay(el);
   renderAddCats(el);
+  renderSplitPanel(el);
   updateAddPills(el);
 }
 let _curMenuCloser=null;
@@ -1458,6 +1537,27 @@ function dispExpr(){
 function saveRecord(){
   const amt=Math.round(evalExpr(addState.expr)*100)/100;
   if(!amt||amt<=0){toast("請輸入金額","warn");return;}
+  if(!addState.id&&addState.multi){   // 拆帳: one payment split across several categories → N linked records
+    const cats=addState.splitCats.filter(id=>catOf(id));
+    if(cats.length<2){toast("請勾選 2 個以上的分類","warn");return;}
+    const even=evenSplitArr(amt,cats.length);
+    let amounts=even;
+    if(addState.splitMode==="custom"){
+      amounts=cats.map((id,i)=>addState.splitAmts[id]!=null?Math.round(addState.splitAmts[id]*100)/100:even[i]);
+      if(amounts.some(v=>v<=0)){toast("每筆金額需大於 0","warn");return;}
+      if(Math.abs(amounts.reduce((s,v)=>s+v,0)-amt)>=0.005){toast("拆帳金額需等於總額","warn");return;}
+    }
+    const rate=(addState.cur===DB.config.baseCur)?1:(addState.rate||curInfo(addState.cur).rate||1);
+    const gid=uid(),base=addState.note.trim();
+    cats.forEach((cid,k)=>{
+      const o={id:uid(),type:addState.type,amount:amounts[k],date:addState.date,time:addState.time,
+        note:base,cur:addState.cur,rate:rate,categoryId:cid,splitGroup:gid,_t:Date.now()+k};
+      if(addState.projectId)o.projectId=addState.projectId;
+      DB.records.push(o);if(k===0)_flashId=o.id;
+    });
+    celebrate();save();closeTopSheet();render();toast("拆帳 "+cats.length+" 筆已建立");
+    return;
+  }
   if(!addState.categoryId){toast("請選擇分類","warn");return;}
   const isNew=!addState.id;
   const rate=(addState.cur===DB.config.baseCur)?1:(addState.rate||curInfo(addState.cur).rate||1);
