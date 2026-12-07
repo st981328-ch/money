@@ -1144,7 +1144,7 @@ function openAdd(editId){
     cur:r?(r.cur||DB.config.baseCur):DB.config.baseCur,
     rate:r?(r.rate!=null?r.rate:curInfo(r.cur||DB.config.baseCur).rate):1,
     categoryId:r?r.categoryId:null,
-    date:r?r.date:todayStr(),
+    date:r?r.date:(ui.selDate||todayStr()),   // new records land on the day you're viewing, not always today
     time:r?(r.time||nowHM()):nowHM(),
     note:r?r.note||"":"",
     projectId:r?(r.projectId||""):"",
