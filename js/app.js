@@ -1234,7 +1234,7 @@ function bindAdd(el){
     const k=b.dataset.k;
     if(k==="done"){haptic("tap");toggleKeypad(false);return;}
     haptic("soft");keyPress(k);updateAmtDisplay(el);
-    if(addState.multi&&addState.splitMode==="even")renderSplitPanel(el);   // even split tracks the total live
+    if(addState.multi)renderSplitPanel(el);   // split tracks the total live (even + custom auto-balance)
   };
   const fn=el.querySelector("#f_note");if(fn)fn.oninput=e=>addState.note=e.target.value;
 }
@@ -1414,13 +1414,24 @@ function toggleSplitCat(cid){
 }
 function setSplitMode(m){
   addState.splitMode=m;haptic("tap");
-  if(m==="custom"){ // seed each line with the even split so amounts start populated and sum to the total
-    const even=evenSplitArr(Math.round(evalExpr(addState.expr)*100)/100,addState.splitCats.length);
-    addState.splitCats.forEach((id,i)=>{if(addState.splitAmts[id]==null)addState.splitAmts[id]=even[i];});
-  }
+  if(m==="even")addState.splitAmts={};   // custom starts all-auto; leaving custom forgets manual locks
   renderSplitPanel(_curSheet());
 }
-function onSplitAmtInput(cid,val){addState.splitAmts[cid]=val===""?0:(parseFloat(val)||0);updateSplitFoot(_curSheet());}
+function onSplitAmtInput(cid,val,activeEl){
+  if(val==="")delete addState.splitAmts[cid];              // emptying a line unlocks it → it rejoins the auto split
+  else addState.splitAmts[cid]=parseFloat(val)||0;
+  syncSplitInputs(activeEl);
+}
+function syncSplitInputs(activeEl){   // after a manual edit, auto-fill the untouched lines with the remainder (no re-render → keeps keyboard/focus)
+  const el=_curSheet(),area=el&&el.querySelector("#splitarea");if(!area)return;
+  const vals=_splitVals();
+  addState.splitCats.forEach((cid,i)=>{
+    const inp=area.querySelector('.sp-input[data-cid="'+cid+'"]');if(!inp)return;
+    const line=inp.closest(".sp-line");if(line)line.classList.toggle("auto",addState.splitAmts[cid]==null);
+    if(inp!==activeEl)inp.value=spNum(vals[i]);              // never overwrite the field being typed
+  });
+  updateSplitFoot(el);
+}
 function evenSplitArr(total,n){ // integer units, remainder to the last line (user's choice)
   if(n<=0)return [];
   total=Math.round((total||0)*100)/100;
@@ -1430,9 +1441,17 @@ function evenSplitArr(total,n){ // integer units, remainder to the last line (us
   return arr;
 }
 function spNum(v){v=Math.round((v||0)*100)/100;return Number.isInteger(v)?String(v):String(v);}
-function _splitVals(){ // displayed amount per line: typed value, else the even default
-  const total=Math.round(evalExpr(addState.expr)*100)/100,even=evenSplitArr(total,addState.splitCats.length);
-  return addState.splitCats.map((id,i)=>addState.splitMode==="even"?even[i]:(addState.splitAmts[id]!=null?addState.splitAmts[id]:even[i]));
+function _splitVals(){ // amount per line
+  const total=Math.round(evalExpr(addState.expr)*100)/100,cats=addState.splitCats,n=cats.length;
+  if(addState.splitMode==="even")return evenSplitArr(total,n);
+  // custom: lines you typed are locked; the untouched lines share the leftover evenly (whole units, remainder to last)
+  const locked=cats.map(id=>addState.splitAmts[id]!=null?Math.round(addState.splitAmts[id]*100)/100:null);
+  const freeIdx=[];let sumLocked=0;
+  locked.forEach((v,i)=>{if(v==null)freeIdx.push(i);else sumLocked+=v;});
+  const leftover=Math.round((total-sumLocked)*100)/100;
+  const auto=(freeIdx.length&&leftover>0)?evenSplitArr(leftover,freeIdx.length):freeIdx.map(()=>0);
+  const out=locked.slice();freeIdx.forEach((idx,k)=>out[idx]=auto[k]);
+  return out.map(v=>v==null?0:v);
 }
 function updateSplitFoot(el){
   const area=el&&el.querySelector("#splitarea"),foot=area&&area.querySelector(".sp-foot");if(!foot)return;
@@ -1451,17 +1470,18 @@ function renderSplitPanel(el){
   const vals=_splitVals();
   const lines=cats.map((cid,i)=>{
     const c=catOf(cid),col=catColor(c)||"#cfcfcf",nm=c?catLabel(c):"";
+    const auto=addState.splitMode==="custom"&&addState.splitAmts[cid]==null;
     const amtHtml=addState.splitMode==="even"
       ? `<span class="sp-amt">${sym}${spNum(vals[i])}</span>`
-      : `<input class="sp-input" inputmode="decimal" value="${spNum(vals[i])}" data-cid="${cid}">`;
-    return `<div class="sp-line"><span class="av-tile sp-tile" style="background:${col}">${IC(catIcon(c))}</span><span class="sp-nm">${esc(nm)}</span>${amtHtml}<button type="button" class="sp-x" onclick="toggleSplitCat('${cid}')" aria-label="移除">${IC("x")}</button></div>`;
+      : `<span class="sp-tag">自動</span><input class="sp-input" inputmode="decimal" value="${spNum(vals[i])}" data-cid="${cid}">`;
+    return `<div class="sp-line${auto?" auto":""}"><span class="av-tile sp-tile" style="background:${col}">${IC(catIcon(c))}</span><span class="sp-nm">${esc(nm)}</span>${amtHtml}<button type="button" class="sp-x" onclick="toggleSplitCat('${cid}')" aria-label="移除">${IC("x")}</button></div>`;
   }).join("");
   const remain=Math.round((total-vals.reduce((s,v)=>s+(v||0),0))*100)/100;
   const foot=addState.splitMode==="custom"
     ? `<div class="sp-foot ${Math.abs(remain)<0.005?"ok":"bad"}">剩餘 ${sym}${spNum(remain)}</div>`
     : `<div class="sp-foot ok">共 ${sym}${spNum(total)} · ${cats.length} 類</div>`;
   area.innerHTML=`<div class="sp-head"><span class="sp-title">拆帳明細</span><div class="sp-segs">${seg}</div></div><div class="sp-lines">${lines}</div>${foot}`;
-  area.querySelectorAll(".sp-input").forEach(inp=>{inp.onfocus=()=>toggleKeypad(false);inp.oninput=e=>onSplitAmtInput(e.target.dataset.cid,e.target.value);});
+  area.querySelectorAll(".sp-input").forEach(inp=>{inp.onfocus=e=>{toggleKeypad(false);try{e.target.select();}catch(_){}};inp.oninput=e=>onSplitAmtInput(e.target.dataset.cid,e.target.value,e.target);});
 }
 function renderAddDynamic(el){
   el.querySelectorAll("#addtabs button[data-t]").forEach(b=>b.classList.toggle("on",b.dataset.t===addState.tab));
@@ -1540,10 +1560,9 @@ function saveRecord(){
   if(!addState.id&&addState.multi){   // 拆帳: one payment split across several categories → N linked records
     const cats=addState.splitCats.filter(id=>catOf(id));
     if(cats.length<2){toast("請勾選 2 個以上的分類","warn");return;}
-    const even=evenSplitArr(amt,cats.length);
-    let amounts=even;
+    const amounts=_splitVals();   // even split, or custom locked lines + auto-balanced remainder
+    if(amounts.length!==cats.length){toast("拆帳資料有誤","warn");return;}
     if(addState.splitMode==="custom"){
-      amounts=cats.map((id,i)=>addState.splitAmts[id]!=null?Math.round(addState.splitAmts[id]*100)/100:even[i]);
       if(amounts.some(v=>v<=0)){toast("每筆金額需大於 0","warn");return;}
       if(Math.abs(amounts.reduce((s,v)=>s+v,0)-amt)>=0.005){toast("拆帳金額需等於總額","warn");return;}
     }
