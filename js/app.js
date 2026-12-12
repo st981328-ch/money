@@ -1190,6 +1190,7 @@ function addBody(editing){
     </div>
     <div id="curarea"></div>
     <div id="splitarea" class="sp-area"></div>
+    <div id="payplan" class="av-payplan"></div>
     <div class="av-row">
       <button type="button" class="av-pill" id="datepill" onclick="openDatePicker()"></button>
       <button type="button" class="av-pill" id="timepill" onclick="openTimePicker()"></button>
@@ -1234,7 +1235,7 @@ function bindAdd(el){
     const k=b.dataset.k;
     if(k==="done"){haptic("tap");toggleKeypad(false);return;}
     haptic("soft");keyPress(k);updateAmtDisplay(el);
-    if(addState.multi)renderSplitPanel(el);   // split tracks the total live (even + custom auto-balance)
+    if(addState.multi)renderSplitPanel(el);else renderPayPlan(el);   // split / installment preview track the total live
   };
   const fn=el.querySelector("#f_note");if(fn)fn.oninput=e=>addState.note=e.target.value;
 }
@@ -1266,7 +1267,7 @@ function openAvPopup(html){
 }
 function closeAvPopup(){const ov=document.getElementById("avpop");if(ov){ov.classList.remove("show");setTimeout(()=>ov.remove(),180);}}
 function avpopBody(){const ov=document.getElementById("avpop");return ov?ov.querySelector(".av-pop"):null;}
-function refreshAddSheet(){const el=sheetStack[sheetStack.length-1];if(el)updateAddPills(el);}
+function refreshAddSheet(){const el=sheetStack[sheetStack.length-1];if(el){updateAddPills(el);renderPayPlan(el);}}
 function shiftYM(ym,d){let[y,m]=ym.split("-").map(Number);m+=d;if(m<1){m=12;y--;}if(m>12){m=1;y++;}return y+"-"+String(m).padStart(2,"0");}
 function addMonthsStr(ds,k){let[y,m,d]=ds.split("-").map(Number);m+=k;while(m>12){m-=12;y++;}const last=new Date(y,m,0).getDate();return y+"-"+String(m).padStart(2,"0")+"-"+String(Math.min(d,last)).padStart(2,"0");}
 function addEveryStr(ds,every,k){let[y,m,d]=ds.split("-").map(Number);
@@ -1312,28 +1313,32 @@ function openProjPicker(){
 function pickProj(id){addState.projectId=id;refreshAddSheet();closeAvPopup();}
 /* payment type picker — one-time / installment / recurring */
 function openRecurPicker(){openAvPopup(recurPopupHtml());}
-function setPayMode(m){addState.payMode=m;const b=avpopBody();if(b)b.innerHTML=recurPopupHtml();}
+function setPayMode(m){
+  addState.payMode=m;
+  if(m!=="once"&&addState.multi){addState.multi=false;addState.splitCats=[];addState.splitAmts={};const el=_curSheet();if(el)renderAddDynamic(el);}  // picking 分期/週期 turns off 拆帳
+  const b=avpopBody();if(b)b.innerHTML=recurPopupHtml();
+}
 function setRecurEvery(v){addState.recurEvery=v;const b=avpopBody();if(b)b.innerHTML=recurPopupHtml();}
 function recurAdj(field,delta,min,max){addState[field]=Math.max(min,Math.min(max,(addState[field]||0)+delta));const b=avpopBody();if(b)b.innerHTML=recurPopupHtml();}
 function confirmRecurPicker(){refreshAddSheet();closeAvPopup();}
 function recurPopupHtml(){
   const amt=Math.round(evalExpr(addState.expr)*100)/100;
-  const seg=[["once","一次"],["installment","分期"],["recurring","週期"]].map(([k,t])=>`<button class="rp-seg ${addState.payMode===k?"on":""}" onclick="setPayMode('${k}')">${t}</button>`).join("");
+  const seg=[["once","一次"],["installment","分期"],["recurring","週期"]].map(([k,t])=>`<button type="button" class="rp-seg ${addState.payMode===k?"on":""}" onclick="setPayMode('${k}')">${t}</button>`).join("");
   let body;
   if(addState.payMode==="installment"){
     const total=Math.round(amt*(1+addState.instRate/100)*100)/100, per=Math.round(total/addState.instN*100)/100;
-    body=`<div class="rp-row"><span>期數</span><div class="rp-step"><button onclick="recurAdj('instN',-1,2,60)">−</button><b>${addState.instN}</b><button onclick="recurAdj('instN',1,2,60)">＋</button></div></div>
-      <div class="rp-row"><span>利率 %</span><div class="rp-step"><button onclick="recurAdj('instRate',-1,0,99)">−</button><b>${addState.instRate}</b><button onclick="recurAdj('instRate',1,0,99)">＋</button></div></div>
+    body=`<div class="rp-row"><span>期數</span><div class="rp-step"><button type="button" onclick="recurAdj('instN',-1,2,60)">−</button><b>${addState.instN}</b><button type="button" onclick="recurAdj('instN',1,2,60)">＋</button></div></div>
+      <div class="rp-row"><span>利率 %</span><div class="rp-step"><button type="button" onclick="recurAdj('instRate',-1,0,99)">−</button><b>${addState.instRate}</b><button type="button" onclick="recurAdj('instRate',1,0,99)">＋</button></div></div>
       <div class="rp-calc">總額 ${fmt(total)}　每期 <b>${fmt(per)}</b> × ${addState.instN} 個月</div>`;
   }else if(addState.payMode==="recurring"){
-    const ev=EVERY_OPTS.map(([k,t])=>`<button class="rp-ev ${addState.recurEvery===k?"on":""}" onclick="setRecurEvery('${k}')">${t}</button>`).join("");
+    const ev=EVERY_OPTS.map(([k,t])=>`<button type="button" class="rp-ev ${addState.recurEvery===k?"on":""}" onclick="setRecurEvery('${k}')">${t}</button>`).join("");
     body=`<div class="rp-evs">${ev}</div>
-      <div class="rp-row"><span>次數</span><div class="rp-step"><button onclick="recurAdj('recurN',-1,2,120)">−</button><b>${addState.recurN}</b><button onclick="recurAdj('recurN',1,2,120)">＋</button></div></div>
+      <div class="rp-row"><span>次數</span><div class="rp-step"><button type="button" onclick="recurAdj('recurN',-1,2,120)">−</button><b>${addState.recurN}</b><button type="button" onclick="recurAdj('recurN',1,2,120)">＋</button></div></div>
       <div class="rp-calc">從 ${addState.date.replace(/-/g,"/")} 起,${everyLabel(addState.recurEvery)}一筆 ${fmt(amt)},共 ${addState.recurN} 筆</div>`;
   }else{
     body=`<div class="rp-calc">單次消費。</div>`;
   }
-  return `<div class="avp-title">消費類型</div><div class="rp-segs">${seg}</div>${body}<button class="avp-confirm" onclick="confirmRecurPicker()">確認</button>`;
+  return `<div class="avp-title">消費類型</div><div class="rp-segs">${seg}</div>${body}<button type="button" class="avp-confirm" onclick="confirmRecurPicker()">確認</button>`;
 }
 function dateLabel(ds){
   if(ds===todayStr())return "TODAY ( "+["SUN","MON","TUE","WED","THU","FRI","SAT"][new Date(ds+"T00:00").getDay()]+" )";
@@ -1398,12 +1403,13 @@ function toggleMulti(){
   addState.multi=!addState.multi;haptic("tap");
   if(addState.multi){
     addState.catPicking=true;addState.catDrill=null;
+    addState.payMode="once";   // 拆帳 and 分期/週期 are mutually exclusive — don't let a stale plan get silently dropped at save
     if(addState.categoryId&&addState.splitCats.indexOf(addState.categoryId)<0)addState.splitCats.push(addState.categoryId);
   }else{
     if(addState.splitCats.length){addState.categoryId=addState.splitCats[0];addState.catPicking=false;}
     addState.splitCats=[];addState.splitAmts={};
   }
-  const el=_curSheet();if(el){const mt=el.querySelector("#multiToggle");if(mt)mt.classList.toggle("on",addState.multi);renderAddCats(el);renderSplitPanel(el);}
+  const el=_curSheet();if(el){const mt=el.querySelector("#multiToggle");if(mt)mt.classList.toggle("on",addState.multi);renderAddCats(el);renderSplitPanel(el);renderPayPlan(el);updateAddPills(el);}
 }
 function toggleSplitCat(cid){
   const i=addState.splitCats.indexOf(cid);
@@ -1490,7 +1496,22 @@ function renderAddDynamic(el){
   updateAmtDisplay(el);
   renderAddCats(el);
   renderSplitPanel(el);
+  renderPayPlan(el);
   updateAddPills(el);
+}
+/* visible confirmation of the installment/recurring plan, right in the sheet (not just the small pill) */
+function renderPayPlan(el){
+  el=el||_curSheet();const area=el&&el.querySelector("#payplan");if(!area)return;
+  if(addState.id||addState.multi||addState.payMode==="once"){area.innerHTML="";area.classList.remove("show");return;}
+  const amt=Math.round(evalExpr(addState.expr)*100)/100,sym=(curInfo(addState.cur)||{}).symbol||"$";
+  let txt="";
+  if(addState.payMode==="installment"){
+    const N=addState.instN,total=Math.round(amt*(1+addState.instRate/100)*100)/100,per=Math.round(total/N*100)/100;
+    txt=`分期 ${N} 期　每月 ${sym}${spNum(per)}　共 ${sym}${spNum(total)}`;
+  }else if(addState.payMode==="recurring"){
+    txt=`${everyLabel(addState.recurEvery)}　共 ${addState.recurN} 筆 ${sym}${spNum(amt)}`;
+  }
+  area.textContent=txt;area.classList.add("show");
 }
 let _curMenuCloser=null;
 function toggleCurMenu(){

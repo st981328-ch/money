@@ -770,6 +770,8 @@ html.adding .mask{background:transparent}
 .sp-nm{flex:1; min-width:0; font-size:15px; font-weight:600; color:#1c1c1e; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
 .sp-amt{font-size:16px; font-weight:700; color:#1c1c1e; white-space:nowrap}
 .sp-input{width:94px; flex:0 0 auto; height:34px; border-radius:10px; border:none; background:#fff; color:#1c1c1e; font-size:16px; font-weight:700; text-align:right; padding:0 11px; font-family:inherit}
+.av-payplan{display:none; margin:-4px 0 18px; padding:11px 15px; border-radius:13px; background:rgba(222,229,20,.2); color:#1c1c1e; font-size:14px; font-weight:800; letter-spacing:.2px}
+.av-payplan.show{display:block}
 .sp-tag{display:none; font-size:10px; font-weight:800; letter-spacing:.5px; color:#1c1c1e; opacity:.45; background:rgba(0,0,0,.07); padding:3px 7px; border-radius:7px; flex:0 0 auto}
 .sp-line.auto .sp-tag{display:inline-block}
 .sp-line.auto .sp-input{opacity:.55}
@@ -938,6 +940,7 @@ html.adding .mask{background:transparent}
 :root[data-theme="dark"] .addsheet .sp-seg.on{background:#454a54}
 :root[data-theme="dark"] .addsheet .sp-input{background:#2a2d35; color:#eceef2}
 :root[data-theme="dark"] .addsheet .sp-tag{color:#eceef2; background:rgba(255,255,255,0.12)}
+:root[data-theme="dark"] .addsheet .av-payplan{background:rgba(222,229,20,0.15); color:#eceef2}
 :root[data-theme="dark"] .addsheet .sp-x{background:rgba(255,255,255,0.12)}
 :root[data-theme="dark"] .addsheet .sp-foot.ok{color:#eceef2}
 :root[data-theme="dark"] .addsheet .av-cat{color:#eceef2}
