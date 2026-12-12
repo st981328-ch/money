@@ -1502,7 +1502,7 @@ function renderAddDynamic(el){
 /* visible confirmation of the installment/recurring plan, right in the sheet (not just the small pill) */
 function renderPayPlan(el){
   el=el||_curSheet();const area=el&&el.querySelector("#payplan");if(!area)return;
-  if(addState.id||addState.multi||addState.payMode==="once"){area.innerHTML="";area.classList.remove("show");return;}
+  if(addState.multi||addState.payMode==="once"){area.innerHTML="";area.classList.remove("show");return;}
   const amt=Math.round(evalExpr(addState.expr)*100)/100,sym=(curInfo(addState.cur)||{}).symbol||"$";
   let txt="";
   if(addState.payMode==="installment"){
@@ -1604,12 +1604,14 @@ function saveRecord(){
   const mk=over=>{const o=Object.assign({id:uid(),type:addState.type,amount:amt,date:addState.date,time:addState.time,
     note:addState.note.trim(),cur:addState.cur,rate:rate,categoryId:addState.categoryId,_t:Date.now()},over);
     if(addState.projectId)o.projectId=addState.projectId;return o;};
-  if(!addState.id&&addState.payMode==="installment"){
+  if(addState.payMode==="installment"){
+    if(addState.id)DB.records=DB.records.filter(x=>x.id!==addState.id);   // editing a single record into a plan → replace it with the installments
     const N=addState.instN,total=amt*(1+addState.instRate/100),per=Math.round(total/N*100)/100,gid=uid();
     const base=addState.note.trim()||((catOf(addState.categoryId)||{}).name||"");
     for(let k=0;k<N;k++){const rec=mk({id:uid(),amount:per,date:addMonthsStr(addState.date,k),note:base+" ("+(k+1)+"/"+N+")",instGroup:gid,_t:Date.now()+k});DB.records.push(rec);if(k===0)_flashId=rec.id;}
     toast("分 "+N+" 期已建立");
-  }else if(!addState.id&&addState.payMode==="recurring"){
+  }else if(addState.payMode==="recurring"){
+    if(addState.id)DB.records=DB.records.filter(x=>x.id!==addState.id);
     const N=addState.recurN,gid=uid();
     for(let k=0;k<N;k++){const rec=mk({id:uid(),date:addEveryStr(addState.date,addState.recurEvery,k),recurGroup:gid,_t:Date.now()+k});DB.records.push(rec);if(k===0)_flashId=rec.id;}
     toast(everyLabel(addState.recurEvery)+" × "+N+" 筆已建立");
